@@ -16,7 +16,6 @@ class SimpleUser(db.Model):
     firstname = db.Column(db.Unicode(100))
     lastname = db.Column(db.Unicode(100))
     deleted = db.Column('deleted', db.Boolean)
-    problems_solved = db.Column(db.Integer)
     password_md5 = db.Column('password', db.Unicode(32))
 
 
@@ -26,7 +25,6 @@ class User(SimpleUser):
     email = db.Column(db.Unicode(100))
     city = db.Column(db.Unicode(20))
     school = db.Column(db.Unicode(255))
-    problems_week_solved = db.Column(db.Integer)
 
     roles = db.relationship('Role',
                             secondary='moodle.mdl_role_assignments',
