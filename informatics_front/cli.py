@@ -2,7 +2,6 @@ import os
 import sys
 
 import click
-import pytest
 from flask.cli import with_appcontext
 
 THIS_FILE = os.path.abspath(os.path.dirname(__file__))
@@ -18,6 +17,9 @@ def test():
 
     $ PYTHONPATH=. pytest -sv  # or similar
     """
+    # pytest is a dev dependency and is not installed in the production image.
+    import pytest
+
     sys.exit(pytest.main([TESTS_DIR, '-v']))
 
 
