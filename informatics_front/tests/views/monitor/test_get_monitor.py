@@ -9,7 +9,6 @@ from informatics_front.model import db, Problem
 from informatics_front.model.contest.contest import Contest
 from informatics_front.model.contest.monitor import WorkshopMonitor
 from informatics_front.utils.enums import WorkshopMonitorUserVisibility, WorkshopConnectionStatus
-from informatics_front.model.user.user import SimpleUser
 from informatics_front.view.course.monitor.monitor import WorkshopMonitorApi
 
 
@@ -48,15 +47,22 @@ def test_get_users_when_public(authorized_user):
     assert users == ['imuser']
 
 
-def test_get_users_by_group(authorized_user, users, group):
-    user_ids = [user['id'] for user in users]
-    expected_users = db.session.query(SimpleUser).filter(SimpleUser.id.in_(user_ids)).all()
+def test_get_users_by_group(workshop_connection_builder, users, group):
+    # Both users are in the group, only the first one (the authorized user) is connected to the workshop.
+    connection = workshop_connection_builder(WorkshopConnectionStatus.ACCEPTED)
+    monitor = WorkshopMonitor(workshop_id=connection.workshop_id,
+                              user_visibility=WorkshopMonitorUserVisibility.FULL)
 
-    monitor = WorkshopMonitor(user_visibility=WorkshopMonitorUserVisibility.FULL)
+    found = WorkshopMonitorApi._get_users(monitor, group.id)
 
-    users = WorkshopMonitorApi._get_users(monitor, group.id)
+    assert [u.id for u in found] == [users[0]['id']]
 
-    assert users == expected_users
+
+def test_get_users_by_group_ignores_outsiders(ongoing_workshop, authorized_user, group):
+    monitor = WorkshopMonitor(workshop_id=ongoing_workshop['workshop'].id,
+                              user_visibility=WorkshopMonitorUserVisibility.FULL)
+
+    assert WorkshopMonitorApi._get_users(monitor, group.id) == []
 
 
 def test_ensure_permissions_without_conn(workshop_connection_builder):
