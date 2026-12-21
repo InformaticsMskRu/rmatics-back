@@ -78,8 +78,14 @@ class WorkshopMonitorApi(MethodView):
         return users
 
     @classmethod
-    def _find_users_by_group(cls, group_id: int, load_fields: Iterable[str]) -> List[User]:
+    def _find_users_by_group(cls, group_id: int, workshop_id: int, load_fields: Iterable[str]) -> List[User]:
+        """ Returns members of the group who also have a connection to the workshop.
+
+        group_id comes from the request, so it must only narrow the workshop's users, never add to them.
+        """
         users = db.session.query(User).join(UserGroup).join(Group).filter(Group.id == group_id) \
+            .join(WorkshopConnection, WorkshopConnection.user_id == User.id) \
+            .filter(WorkshopConnection.workshop_id == workshop_id) \
             .options(load_only(*(getattr(User, f) for f in load_fields))) \
             .all()
         return users
@@ -90,7 +96,7 @@ class WorkshopMonitorApi(MethodView):
         if not current_user.is_teacher and monitor.is_for_user_only():
             users = [db.session.get(User, current_user.id)]
         elif group_id is not None:
-            users = cls._find_users_by_group(group_id, load_only_fields)
+            users = cls._find_users_by_group(group_id, monitor.workshop_id, load_only_fields)
         else:
             users = cls._find_users_on_workshop(monitor.workshop_id, load_only_fields)
 
