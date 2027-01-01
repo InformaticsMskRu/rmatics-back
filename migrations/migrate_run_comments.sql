@@ -1,6 +1,8 @@
 -- Copies ejudge.mdl_run_comments (MyISAM, utf8) into pynformatics.run_comments (InnoDB, utf8mb4).
 -- Safe to run again: it only adds rows whose id is not in the target yet. The source is not changed.
 --
+-- The old table holds HTML-escaped text; the new one holds it as typed.
+--
 -- The ejudge run_id and contest_id are not carried over. A comment without py_run_id gets it from
 -- pynformatics.runs by those two ids; a comment that matches no run there is not copied.
 --
@@ -30,7 +32,9 @@ CREATE TABLE IF NOT EXISTS pynformatics.run_comments (
 -- The comments to copy, each with its pynformatics run id (NULL: no such run).
 CREATE OR REPLACE TEMPORARY TABLE pynformatics.run_comments_source AS
 SELECT
-    s.`id`, s.`date`, s.`user_id`, s.`author_user_id`, s.`lines`, s.`comment`, s.`is_read`,
+    s.`id`, s.`date`, s.`user_id`, s.`author_user_id`, s.`is_read`,
+    REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(s.`lines`, '&lt;', '<'), '&gt;', '>'), '&quot;', '"'), '&#x27;', ''''), '&#039;', ''''), '&amp;', '&') AS `lines`,
+    REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(s.`comment`, '&lt;', '<'), '&gt;', '>'), '&quot;', '"'), '&#x27;', ''''), '&#039;', ''''), '&amp;', '&') AS `comment`,
     COALESCE(
         s.`py_run_id`,
         (SELECT MIN(r.`id`) FROM pynformatics.runs AS r
