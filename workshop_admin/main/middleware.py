@@ -15,36 +15,30 @@ class MoodleAccountAuthorization:
         if not all([username, password]):
             return None
 
-        r = requests.get(settings.MOODLE_URL, params={
-             'username': username,
-             'password': password,
-             'service': 'moodle_mobile_app',
-        })
+        # POST keeps the password out of the URL, which web servers write to their access logs.
+        r = requests.post(settings.MOODLE_URL, data={
+            'username': username,
+            'password': password,
+            'service': 'moodle_mobile_app',
+        }, timeout=10)
 
-        print(r.text)
-
+        # The response holds a Moodle access token: never print or log it.
         if "token" not in r.json():
             return None
-
-        print(r.json())
 
         try:
             user = User.objects \
                 .prefetch_related('roles') \
                 .filter(username=username).get()
         except User.DoesNotExist:
-            print("Not found")
             return None
 
-        print(user.id)
         if not user.is_staff:
             return None
         return user
 
     def get_user(self, user_id):
         try:
-            print("get_user")
             return User.objects.prefetch_related('roles').get(pk=user_id)
         except User.DoesNotExist:
-            print("Not found 1")
             return None
