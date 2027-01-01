@@ -1,3 +1,4 @@
+import json
 from collections import namedtuple
 from time import sleep
 from unittest import mock
@@ -5,6 +6,7 @@ from unittest import mock
 import pytest
 from flask import url_for, g
 
+from informatics_front.utils.auth.make_jwt import decode_jwt_token
 from informatics_front.utils.auth.request_user import RequestUser
 from informatics_front.model import User, db
 from informatics_front.model.refresh_tokens import RefreshToken
@@ -70,6 +72,67 @@ def test_signin(client, users):
         .one_or_none()
 
     assert rt is not None
+
+
+@pytest.mark.auth
+def test_signin_takes_user_and_roles_from_moodle(client, users, moodle):
+    url = url_for('auth.login')
+    credentials = {'username': users[0]['user_name'], 'password': users[0]['password']}
+
+    content = client.post(url, data=credentials).json['data']
+
+    assert content['id'] == users[0]['id']
+    assert content['firstname'] == 'Ivan'
+    payload = decode_jwt_token(content['token'])
+    assert json.loads(payload['roles']) == ['student', 'editingteacher']
+    assert moodle.calls[-1][1]['wstoken'] == 'moodle-token'
+    assert moodle.calls[-1][1]['wsfunction'] == 'local_pynformatics_get_own_user'
+
+
+@pytest.mark.auth
+def test_signin_rejected_by_moodle(client, users, moodle):
+    moodle.token_response = {'error': 'Invalid login', 'errorcode': 'invalidlogin'}
+
+    resp = client.post(url_for('auth.login'), data={'username': 'user1', 'password': 'wrong'})
+
+    assert resp.status_code == 403
+    assert len(moodle.calls) == 1
+
+
+@pytest.mark.auth
+def test_signin_moodle_web_service_error(client, users, moodle):
+    moodle.user_response = {'exception': 'webservice_access_exception', 'errorcode': 'accessexception'}
+
+    resp = client.post(url_for('auth.login'),
+                       data={'username': users[0]['user_name'], 'password': users[0]['password']})
+
+    assert resp.status_code == 502
+    assert db.session.query(RefreshToken).filter_by(user_id=users[0]['id']).count() == 0
+
+
+@pytest.mark.auth
+def test_refresh_rechecks_roles_in_moodle(client, user_with_token, moodle, mocker, app):
+    mocker.patch.dict(app.config, {'MOODLE_SERVICE_TOKEN': 'service-token'})
+    moodle.roles = ['student']
+
+    resp = client.post(url_for('auth.refresh'), data={'refresh_token': user_with_token['token']})
+
+    assert resp.status_code == 200
+    assert json.loads(decode_jwt_token(resp.json['data']['token'])['roles']) == ['student']
+    data = moodle.calls[-1][1]
+    assert data['wsfunction'] == 'local_pynformatics_get_user'
+    assert data['wstoken'] == 'service-token'
+    assert data['userid'] == user_with_token['user'].id
+
+
+@pytest.mark.auth
+@pytest.mark.parametrize('errorcode, status', [('invaliduser', 403), ('invalidtoken', 502)])
+def test_refresh_refused_by_moodle(client, user_with_token, moodle, errorcode, status):
+    moodle.user_response = {'exception': 'moodle_exception', 'errorcode': errorcode}
+
+    resp = client.post(url_for('auth.refresh'), data={'refresh_token': user_with_token['token']})
+
+    assert resp.status_code == status
 
 
 @pytest.mark.auth

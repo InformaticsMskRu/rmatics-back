@@ -66,6 +66,10 @@ class BaseConfig:
     SMTP_HOST = os.getenv('SMTP_HOST', 'smtp.gmail.com')
     SMTP_PORT = int(os.getenv('SMTP_PORT', 465))
     MOODLE_URL = os.getenv('MOODLE_TOKEN_URL', 'http://localhost:8080/login/token.php')
+    MOODLE_WS_URL = os.getenv('MOODLE_WS_URL',
+                              MOODLE_URL.replace('/login/token.php', '/webservice/rest/server.php'))
+    # Token of the rmatics_back Moodle service, for rechecking a user at session refresh
+    MOODLE_SERVICE_TOKEN = os.getenv('MOODLE_SERVICE_TOKEN')
     # ejudge
     JUDGES_PATH = '/home/judges/'
 

@@ -1,7 +1,6 @@
 import hashlib
 
 from informatics_front.model.base import db
-from informatics_front.utils.auth.make_jwt import generate_auth_token
 
 
 class SimpleUser(db.Model):
@@ -25,15 +24,6 @@ class User(SimpleUser):
     email = db.Column(db.Unicode(100))
     city = db.Column(db.Unicode(20))
     school = db.Column(db.Unicode(255))
-
-    roles = db.relationship('Role',
-                            secondary='moodle.mdl_role_assignments',
-                            lazy='select',
-                            overlaps='user,role')
-
-    @property
-    def token(self):
-        return generate_auth_token(self)
 
     @classmethod
     def check_password(cls, password_md5: str, password: str) -> bool:

@@ -1,35 +1,33 @@
 import datetime
-from typing import Optional
+import json
+from typing import List, Optional
 
 import jwt
 from flask import current_app
 
 from informatics_front.utils.functions import utcnow
-from informatics_front.view.auth.serializers.auth import RoleAuthSerializer
 
 
-def generate_auth_token(user: 'User') -> str:
-    roles_serializer = RoleAuthSerializer(many=True)
-    roles = roles_serializer.dumps(user.roles)
-
+def generate_auth_token(user_id: int, firstname: str, lastname: str, roles: List[str]) -> str:
     expiration = utcnow() + datetime.timedelta(
         seconds=current_app.config.get('JWT_TOKEN_EXP'))
 
     d = {
-        'id': user.id,
-        'firstname': user.firstname,
-        'lastname': user.lastname,
-        'roles': roles,
+        'id': user_id,
+        'firstname': firstname,
+        'lastname': lastname,
+        # A JSON string, not a list: RequestUser.is_teacher relies on substring matching.
+        'roles': json.dumps(roles),
         'exp': expiration,
     }
     return jwt.encode(d, current_app.config['SECRET_KEY'], algorithm='HS256')
 
 
-def generate_refresh_token(user: 'User') -> str:
+def generate_refresh_token(user_id: int) -> str:
     expiration = utcnow() + datetime.timedelta(
         seconds=current_app.config.get('JWT_REFRESH_TOKEN_EXP', ))
     d = {
-        'user_id': user.id,
+        'user_id': user_id,
         'exp': expiration,
     }
     return jwt.encode(d, current_app.config['SECRET_KEY'], algorithm='HS256')

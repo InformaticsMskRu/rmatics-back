@@ -18,7 +18,6 @@ from informatics_front.model.workshop.workshop import WorkShop, WorkshopStatus
 from informatics_front.model.workshop.workshop_connection import WorkshopConnection, WorkshopConnectionStatus
 from informatics_front.utils.auth.make_jwt import generate_refresh_token
 from informatics_front.utils.auth.request_user import RequestUser
-from informatics_front.view.auth.serializers.auth import RoleAuthSerializer
 
 VALID_TIME = 100500
 COURSE_VISIBLE = 1
@@ -57,7 +56,7 @@ def users(app) -> List[dict]:
 def user_with_token(users) -> dict:
     user_id = users[0]['id']
     user = db.session.query(User).get(user_id)
-    token = generate_refresh_token(user)
+    token = generate_refresh_token(user_id)
 
     rt = RefreshToken(token=token, user_id=user_id)
 
@@ -72,10 +71,7 @@ def user_with_token(users) -> dict:
 
 @pytest.yield_fixture
 def authorized_user(app, user_with_token) -> LocalProxy:
-    roles_serializer = RoleAuthSerializer(many=True)
-    roles = roles_serializer.dumps(user_with_token['user'].roles)
-
-    g.user = RequestUser(id=user_with_token['user'].id, roles=roles)
+    g.user = RequestUser(id=user_with_token['user'].id, roles='[]')
 
     yield g
 

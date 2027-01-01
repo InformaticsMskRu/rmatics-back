@@ -2,7 +2,6 @@ import pytest
 from flask import g
 
 from informatics_front.app_factory import create_app
-from informatics_front.model import Role
 from informatics_front.model import db
 from informatics_front.utils.auth.middleware import authenticate
 from informatics_front.utils.auth.request_user import RequestUser
@@ -50,38 +49,3 @@ def local_client(local_app):
     with local_app.app_context():
         with local_app.test_client() as test_client:
             yield test_client
-
-
-@pytest.yield_fixture(scope='session')
-def roles(app):
-    short_names = [
-        'admin',
-        'coursecreator',
-        'editingteacher',
-        'teacher',
-        'student',
-        'guest',
-        'user',
-        'group',
-        'ejudge_teacher',
-        'editor',
-        'testing',
-        'source_editor',
-        'course_editor',
-        'view_courses',
-    ]
-
-    roles = [Role(shortname=short_name) for short_name in short_names]
-    db.session.add_all(roles)
-    db.session.flush()
-    roles_ids = {
-        name: role.id for name, role in zip(short_names, roles)
-    }
-    db.session.commit()
-
-    yield roles_ids
-
-    for role in roles:
-        db.session.delete(role)
-
-    db.session.commit()
