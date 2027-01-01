@@ -1,5 +1,3 @@
-import hashlib
-
 from informatics_front.model.base import db
 
 
@@ -14,8 +12,6 @@ class SimpleUser(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     firstname = db.Column(db.Unicode(100))
     lastname = db.Column(db.Unicode(100))
-    deleted = db.Column('deleted', db.Boolean)
-    password_md5 = db.Column('password', db.Unicode(32))
 
 
 class User(SimpleUser):
@@ -24,20 +20,6 @@ class User(SimpleUser):
     email = db.Column(db.Unicode(100))
     city = db.Column(db.Unicode(20))
     school = db.Column(db.Unicode(255))
-
-    @classmethod
-    def check_password(cls, password_md5: str, password: str) -> bool:
-        return password_md5 == cls.hash_password(password)
-
-    @staticmethod
-    def hash_password(plan_password: str) -> str:
-        """Returns MD5 hash for plan password string.
-        Raises ValueError if password string is invalid.
-
-        :param plan_password: password string to hash
-        :return: hashed password
-        """
-        return hashlib.md5(plan_password.encode('utf-8')).hexdigest()
 
 
 class PynformaticsUser(User):

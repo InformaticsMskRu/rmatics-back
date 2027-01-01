@@ -10,14 +10,7 @@ from informatics_front.utils.auth.make_jwt import decode_jwt_token
 from informatics_front.utils.auth.request_user import RequestUser
 from informatics_front.model import User, db
 from informatics_front.model.refresh_tokens import RefreshToken
-from informatics_front.plugins import tokenizer
-from informatics_front.utils.tokenizer.handlers import map_action_routes
-from informatics_front.view.auth.authorization import PasswordChangeApi
 
-NEW_PASSWORD = 'new-password'
-ACTIONS_BLUEPRINT_URL_PREFIX = '/api/v1/foo'
-CHANGE_ACTION_ROUTE_NAME = 'bar'
-SECRET_KEY = 'foo'
 USER_EMAIL = 'user@example.com'
 RESET_TOKEN = 'baz'
 PASSWORD_CHANGE_FRONTEND_URL = '/auth/change-password'
@@ -265,38 +258,3 @@ def test_password_reset_valid_payload(client, users):
         assert RESET_TOKEN in message_text
         assert PASSWORD_CHANGE_FRONTEND_URL in message_text
         gmail.send.assert_called()
-
-
-@pytest.mark.auth
-@pytest.mark.xfail(reason='Password change is commented out in PasswordChangeApi; fails on master too')
-def test_password_change(local_app, local_client, users):
-    """Test ...
-    """
-    user = users[0]
-
-    # register password change action to app
-    map_action_routes(local_app, (
-        (CHANGE_ACTION_ROUTE_NAME, PasswordChangeApi.as_view(CHANGE_ACTION_ROUTE_NAME), 86000),
-    ), ACTIONS_BLUEPRINT_URL_PREFIX)
-
-    # generate valid reset token
-    payload = {
-        'user_id': user.get('id')
-    }
-    token = tokenizer.pack(payload)
-
-    # generate password hash
-    new_password_hash = User.hash_password(NEW_PASSWORD)
-
-    # request password change
-    url = f'{ACTIONS_BLUEPRINT_URL_PREFIX}/{CHANGE_ACTION_ROUTE_NAME}?token={token}'
-    resp = local_client.post(url, data={
-        'password': NEW_PASSWORD,
-    })
-
-    # ensure password is changed
-    user = db.session.query(User). \
-        filter_by(id=user['id']). \
-        one_or_none()
-
-    assert new_password_hash == user.password_md5

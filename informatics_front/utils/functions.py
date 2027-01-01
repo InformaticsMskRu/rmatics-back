@@ -1,5 +1,4 @@
 import datetime
-import hashlib
 import random
 
 
@@ -18,16 +17,6 @@ def attrs_to_dict(obj, *attrs):
 def random_password(length):
     symbols = 'poiuytrewqlkjhgfdsmnbvcxzQWERTYUIOPASDFGHJKLZXCVBNM1234567890'
     return ''.join([random.choice(symbols) for _ in range(length)])
-
-
-def hash_password(password):
-    md5 = hashlib.md5()
-    md5.update(password.encode('utf-8'))
-    return md5.hexdigest()
-
-
-def check_password(password, hashed_password):
-    return hash_password(password) == hashed_password
 
 
 def index_of(iterable, predicate, default=None):

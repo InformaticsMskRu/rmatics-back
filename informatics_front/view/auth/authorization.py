@@ -174,8 +174,6 @@ class PasswordChangeApi(MethodView):
             filter_by(id=g.payload.get('user_id')). \
             one_or_none()
 
-        # if user:
-        #     user.password_md5 = User.hash_password(args.get('password'))
-        #     db.session.commit()
+        # TODO: nothing changes the password yet
 
         return jsonify({})

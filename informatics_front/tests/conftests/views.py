@@ -1,5 +1,4 @@
 import datetime
-import hashlib
 from contextlib import contextmanager
 from typing import List
 
@@ -29,9 +28,8 @@ WORKSHOP_ACCESS_TOKEN = 'foo'
 @pytest.yield_fixture
 def users(app) -> List[dict]:
     password = 'simple_pass'
-    password_hash = hashlib.md5(password.encode('utf-8')).hexdigest()
     users = [
-        User(username=f'user{i}', password_md5=password_hash) for i in range(1, 3)
+        User(username=f'user{i}') for i in range(1, 3)
     ]
     db.session.add_all(users)
     db.session.flush()
