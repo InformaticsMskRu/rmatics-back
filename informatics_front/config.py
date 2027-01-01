@@ -36,7 +36,7 @@ class BaseConfig:
     PREFERRED_URL_SCHEME = os.getenv('PREFERRED_URL_SCHEME', 'http')
 
     # secrets
-    SECRET_KEY = os.getenv('SECRET_KEY', 'ZlXRrZypKWulCQuaMTdhkppPJSQXMRIqoFVMkqvHD5jbbYNO')
+    SECRET_KEY = os.getenv('SECRET_KEY')  # required, see create_app
 
     # Auth
     JWT_TOKEN_EXP_ENV = os.getenv('JWT_TOKEN_EXP')
@@ -74,6 +74,7 @@ class DevConfig(BaseConfig):
 class TestConfig(BaseConfig):
     DEBUG = True
     TESTING = True
+    SECRET_KEY = 'not-a-secret-only-for-the-test-suite'
 
 
 class ProdConfig(BaseConfig):

@@ -32,6 +32,9 @@ def create_app(config):
 
     app = Flask(__name__)
     app.config.from_object(config)
+    if not app.config.get('SECRET_KEY'):
+        # It signs the login tokens: a default here would let anyone forge them.
+        raise RuntimeError('SECRET_KEY is not set')
     app.url_map.strict_slashes = False
     app.logger.info(f'Running with {config} module')
 
