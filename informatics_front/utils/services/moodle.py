@@ -1,4 +1,4 @@
-"""Moodle checks passwords and says who a user is and which roles they have."""
+"""Moodle checks and resets passwords, and says who a user is and which roles they have."""
 from typing import Optional
 
 import requests
@@ -28,6 +28,17 @@ def fetch_user(username: str, password: str) -> Optional[dict]:
 def fetch_user_by_id(user_id: int) -> Optional[dict]:
     """The same for a user without their password, or None if Moodle no longer lets them in."""
     return _call(current_app.config['MOODLE_SERVICE_TOKEN'], 'local_pynformatics_get_user', userid=user_id)
+
+
+def request_password_reset(username: Optional[str] = None, email: Optional[str] = None) -> bool:
+    """Asks Moodle to mail a reset link. False if there is nobody it can send one to.
+
+    With Moodle's protectusernames setting on, it is True whether or not the account exists.
+    """
+    # Moodle accepts only one of the two.
+    params = {'email': email} if email else {'username': username}
+    result = _call(current_app.config['MOODLE_SERVICE_TOKEN'], 'core_auth_request_password_reset', **params)
+    return result['status'] not in ('dataerror', 'emailpasswordconfirmnotsent', 'emailpasswordconfirmnoemail')
 
 
 def _call(token: str, function: str, **params) -> Optional[dict]:

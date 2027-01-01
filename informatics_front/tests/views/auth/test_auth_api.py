@@ -1,7 +1,6 @@
 import json
 from collections import namedtuple
 from time import sleep
-from unittest import mock
 
 import pytest
 from flask import url_for, g
@@ -10,10 +9,6 @@ from informatics_front.utils.auth.make_jwt import decode_jwt_token
 from informatics_front.utils.auth.request_user import RequestUser
 from informatics_front.model import User, db
 from informatics_front.model.refresh_tokens import RefreshToken
-
-USER_EMAIL = 'user@example.com'
-RESET_TOKEN = 'baz'
-PASSWORD_CHANGE_FRONTEND_URL = '/auth/change-password'
 
 
 @pytest.mark.auth
@@ -189,72 +184,42 @@ def test_signout(client, users):
 
 
 @pytest.mark.auth
-def test_password_reset_invalid_payload(client, users):
-    """Test password change link is not send if payload is invalid
-    """
-    with mock.patch('informatics_front.view.auth.authorization.gmail') as gmail, \
-            mock.patch('informatics_front.view.auth.authorization.Message') as Message, \
-            mock.patch('informatics_front.view.auth.authorization.tokenizer') as tokenizer:
-        user = users[-1]
-        url = url_for('auth.reset')
+def test_password_reset_without_username_or_email(client, moodle):
+    resp = client.post(url_for('auth.reset'), data={})
 
-        # reset with well-signed, but insufficient payload
-        resp = client.post(url, data={})
-        assert resp.status_code == 400
-        gmail.send.assert_not_called()
-
-        gmail.reset_mock()
-        Message.reset_mock()
-
-        # reset pass for user with no email
-        data = {
-            'username': user.get('user_name')
-        }
-        resp = client.post(url, data=data)
-        assert resp.status_code == 400
-        gmail.send.assert_not_called()
+    assert resp.status_code == 400
+    assert not moodle.calls
 
 
 @pytest.mark.auth
-def test_password_reset_valid_payload(client, users):
-    """Test password change link is sent with generated valid token to user
-    """
-    with mock.patch('informatics_front.view.auth.authorization.gmail') as gmail, \
-            mock.patch('informatics_front.view.auth.authorization.Message') as Message, \
-            mock.patch('informatics_front.view.auth.authorization.tokenizer') as tokenizer:
-        user = users[-1]
-        url = url_for('auth.reset')
-        tokenizer.pack.return_value = RESET_TOKEN
+@pytest.mark.parametrize('payload, sent', [
+    ({'username': 'user1'}, {'username': 'user1'}),
+    ({'email': 'user@example.com'}, {'email': 'user@example.com'}),
+    # Moodle refuses both at once
+    ({'username': 'user1', 'email': 'user@example.com'}, {'email': 'user@example.com'}),
+])
+def test_password_reset_asks_moodle(client, moodle, mocker, app, payload, sent):
+    mocker.patch.dict(app.config, {'MOODLE_SERVICE_TOKEN': 'service-token'})
+    moodle.user_response = {'status': 'emailresetconfirmsent', 'notice': '', 'warnings': []}
 
-        # set email for user
-        db.session.query(User). \
-            filter(User.id == user['id']). \
-            update({'email': USER_EMAIL})
-        db.session.commit()
+    resp = client.post(url_for('auth.reset'), data=payload)
 
-        # reset by username
-        data = {
-            'username': user.get('user_name')
-        }
-        resp = client.post(url, data=data)
-        assert resp.status_code == 200
+    assert resp.status_code == 200
+    data = moodle.calls[-1][1]
+    assert data == {'wstoken': 'service-token', 'wsfunction': 'core_auth_request_password_reset',
+                    'moodlewsrestformat': 'json', **sent}
 
-        message_text = Message.call_args[1]['text']
-        assert RESET_TOKEN in message_text
-        assert PASSWORD_CHANGE_FRONTEND_URL in message_text
-        gmail.send.assert_called()
 
-        gmail.reset_mock()
-        Message.reset_mock()
+@pytest.mark.auth
+@pytest.mark.parametrize('response, status', [
+    ({'status': 'emailpasswordconfirmmaybesent'}, 200),
+    ({'status': 'dataerror'}, 400),
+    ({'status': 'emailpasswordconfirmnoemail'}, 400),
+    ({'exception': 'moodle_exception', 'errorcode': 'cannotmailconfirm'}, 502),
+])
+def test_password_reset_moodle_answers(client, moodle, response, status):
+    moodle.user_response = response
 
-        # reset by email
-        data = {
-            'email': USER_EMAIL,
-        }
-        resp = client.post(url, data=data)
-        assert resp.status_code == 200
+    resp = client.post(url_for('auth.reset'), data={'username': 'user1'})
 
-        message_text = Message.call_args[1]['text']
-        assert RESET_TOKEN in message_text
-        assert PASSWORD_CHANGE_FRONTEND_URL in message_text
-        gmail.send.assert_called()
+    assert resp.status_code == status

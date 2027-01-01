@@ -1,6 +1,6 @@
 from typing import Optional
 
-from flask import current_app, g, request
+from flask import current_app
 from flask.views import MethodView
 from marshmallow import fields
 from werkzeug import exceptions as exc
@@ -9,11 +9,7 @@ from werkzeug.exceptions import BadRequest
 from informatics_front.utils.auth.request_user import current_user
 from informatics_front.model import db
 from informatics_front.model.refresh_tokens import RefreshToken
-from informatics_front.model.user.user import User
-from informatics_front.plugins import gmail
 from informatics_front.utils.args import parse_args
-from informatics_front.utils.services.mailer import Message
-from informatics_front.plugins import tokenizer
 from informatics_front.utils.auth.middleware import login_required
 from informatics_front.utils.auth.make_jwt import decode_jwt_token, generate_auth_token, generate_refresh_token
 from informatics_front.utils.response import jsonify
@@ -117,7 +113,7 @@ class RefreshTokenApi(MethodView):
 
 
 class PasswordResetApi(MethodView):
-    """API handler for invoking password reset action for User.email or User.user_name
+    """Has Moodle mail a password reset link for an email or a username. Moodle changes the password.
     """
     post_args = {
         'email': fields.String(load_default=None),
@@ -127,53 +123,12 @@ class PasswordResetApi(MethodView):
     def post(self):
         args = parse_args(self.post_args)
 
-        # prevent equal-None filter query
         email, username = args.get('email'), args.get('username')
         if not any((email, username)):
             raise BadRequest()
 
-        user_q = db.session.query(User)
-        if email is not None:
-            user_q = user_q.filter(User.email == email)
-        elif username is not None:
-            user_q = user_q.filter(User.username == username)
-        user = user_q.one_or_none()
-
-        # if user not found or user has no valid email
-        if user is None or user.email is None or user.email == '':
+        if not moodle.request_password_reset(username=username, email=email):
             raise BadRequest('Запрос не выполнен. Или пользователь с такими  '
                              'данными не найден, или у найденого пользователя нет email')
-
-        payload = {
-            'user_id': user.id
-        }
-        token = tokenizer.pack(payload)
-
-        text = f"Ссылка для сброса пароля: {current_app.config.get('APP_URL')}/auth/change-password?token={token}"
-        msg = Message('Сброс пароля', to=user.email, text=text)
-        try:
-            gmail.send(msg)
-        except Exception as e:  # TODO: handle smtplib errors
-            current_app.logger.exception('Unable to send reset password message to %s', user.email)
-
-        return jsonify({})
-
-
-class PasswordChangeApi(MethodView):
-    """API handler for setting new password
-
-    This method should NOT be mounted directly to route as it relies on external action authorization.
-    """
-    post_args = {
-        'password': fields.String(required=True),
-    }
-
-    def post(self):
-        args = parse_args(self.post_args)
-        user = db.session.query(User). \
-            filter_by(id=g.payload.get('user_id')). \
-            one_or_none()
-
-        # TODO: nothing changes the password yet
 
         return jsonify({})

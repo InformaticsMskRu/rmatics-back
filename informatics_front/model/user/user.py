@@ -2,8 +2,6 @@ from informatics_front.model.base import db
 
 
 class SimpleUser(db.Model):
-    RESET_PASSWORD_LENGTH = 20
-
     __table_args__ = (
         {'schema': 'moodle'}
     )

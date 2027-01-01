@@ -51,12 +51,14 @@ def moodle(mocker):
         if 'password' in data:
             fake.username = data['username']
             response.json.return_value = fake.token_response
+        elif fake.user_response is not None:
+            response.json.return_value = fake.user_response
         else:
             if data['wsfunction'] == 'local_pynformatics_get_user':
                 user = db.session.query(User).filter_by(id=data['userid']).one()
             else:
                 user = db.session.query(User).filter_by(username=fake.username).one()
-            response.json.return_value = fake.user_response or {
+            response.json.return_value = {
                 'id': user.id, 'username': user.username, 'firstname': 'Ivan', 'lastname': 'Petrov',
                 'email': 'ivan@example.com', 'roles': fake.roles,
             }
