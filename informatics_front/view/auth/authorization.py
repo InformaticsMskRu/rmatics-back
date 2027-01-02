@@ -1,25 +1,19 @@
 from typing import Optional
 
-import requests
-
-from flask import current_app, g, request
+from flask import current_app
 from flask.views import MethodView
 from marshmallow import fields
-from sqlalchemy.orm import joinedload
 from werkzeug import exceptions as exc
 from werkzeug.exceptions import BadRequest
 
 from informatics_front.utils.auth.request_user import current_user
 from informatics_front.model import db
 from informatics_front.model.refresh_tokens import RefreshToken
-from informatics_front.model.user.user import User
-from informatics_front.plugins import gmail
 from informatics_front.utils.args import parse_args
-from informatics_front.utils.services.mailer import Message
-from informatics_front.plugins import tokenizer
 from informatics_front.utils.auth.middleware import login_required
-from informatics_front.utils.auth.make_jwt import decode_jwt_token, generate_refresh_token
+from informatics_front.utils.auth.make_jwt import decode_jwt_token, generate_auth_token, generate_refresh_token
 from informatics_front.utils.response import jsonify
+from informatics_front.utils.services import moodle
 from informatics_front.utils.sqla.race_handler import get_or_create
 from informatics_front.view.auth.serializers.auth import UserAuthSerializer
 
@@ -34,46 +28,23 @@ class LoginApi(MethodView):
 
         args = parse_args(self.post_args)
 
-        username, password = args['username'], args['password']
+        moodle_user = moodle.fetch_user(args['username'], args['password'])
+        if moodle_user is None:
+            raise exc.Forbidden('Wrong username or password')
 
-        user = db.session.query(User) \
-            .filter(User.username == username) \
-            .filter(User.deleted.isnot(True)) \
-            .options(joinedload(User.roles)) \
-            .one_or_none()
+        current_app.logger.debug(f'user_id={moodle_user["id"]} has logged in')
 
-        if user is None:
-            raise exc.NotFound('Пользовалель не найден')
-
-        r = requests.post(current_app.config.get('MOODLE_URL'), data={
-            'username': username,
-            'password': password,
-            'service': 'moodle_mobile_app',
-        }, timeout=10)
-
-        if "token" not in r.json():
-            current_app.logger.warning(f'user_email={args["username"]} {r.json()} '
-                                       f'has failed to log in')
-            raise exc.Forbidden('Неправильный пароль')
- 
-        # is_password_valid = User.check_password(user.password_md5, password)
-        # if not is_password_valid:
-        #     current_app.logger.warning(f'user_email={args["username"]} '
-        #                                f'has failed to log in')
-        #     raise exc.Forbidden('Неправильный пароль')
-
-        current_app.logger.debug(f'user_email={args["username"]} has logged in')
-
-        token = generate_refresh_token(user)
-        refresh_token, is_created = get_or_create(RefreshToken, token=token, user_id=user.id)
+        token = generate_refresh_token(moodle_user['id'])
+        refresh_token, _ = get_or_create(RefreshToken, token=token, user_id=moodle_user['id'])
         db.session.add(refresh_token)
+        db.session.commit()
 
-        user_serializer = UserAuthSerializer()
-        user.refresh_token = token
-        user_data = user_serializer.dump(user)
-
-        if is_created:
-            db.session.commit()
+        user_data = UserAuthSerializer().dump({
+            **moodle_user,
+            'token': generate_auth_token(moodle_user['id'], moodle_user['firstname'],
+                                         moodle_user['lastname'], moodle_user['roles']),
+            'refresh_token': token,
+        })
 
         return jsonify(user_data)
 
@@ -102,7 +73,7 @@ class RefreshTokenApi(MethodView):
     }
 
     @staticmethod
-    def _validate_token(token) -> Optional[User]:
+    def _validate_token(token) -> Optional[RefreshToken]:
         payload = decode_jwt_token(token)
 
         if not payload or not payload.get('user_id'):
@@ -115,30 +86,34 @@ class RefreshTokenApi(MethodView):
         if refresh_token is None:
             return None
 
-        return refresh_token.user
+        return refresh_token
 
     def post(self):
         args = parse_args(self.post_args)
         token = args.get('refresh_token')
 
-        user = self._validate_token(token)
-        if user is None:
+        refresh_token = self._validate_token(token)
+        # Ask Moodle again: roles may have changed, or the user may be gone.
+        moodle_user = refresh_token and moodle.fetch_user_by_id(refresh_token.user_id)
+        if moodle_user is None:
             current_app.logger.warning(f'Someone has sent invalid refresh token')
-            raise exc.Forbidden('Токен для обновления сессии недействителен')
+            raise exc.Forbidden('Invalid refresh token')
 
         excludes = ('refresh_token',)
         serializer = UserAuthSerializer(exclude=excludes)
-        user_data = serializer.dump(user)
+        user_data = serializer.dump({
+            **moodle_user,
+            'token': generate_auth_token(moodle_user['id'], moodle_user['firstname'],
+                                         moodle_user['lastname'], moodle_user['roles']),
+        })
 
-        current_app.logger.debug(f'user_id={user.id} '
-                                 f'user_email={user.email} token has '
-                                 f'been refreshed')
+        current_app.logger.debug(f'user_id={moodle_user["id"]} token has been refreshed')
 
         return jsonify(user_data)
 
 
 class PasswordResetApi(MethodView):
-    """API handler for invoking password reset action for User.email or User.user_name
+    """Has Moodle mail a password reset link for an email or a username. Moodle changes the password.
     """
     post_args = {
         'email': fields.String(load_default=None),
@@ -148,55 +123,12 @@ class PasswordResetApi(MethodView):
     def post(self):
         args = parse_args(self.post_args)
 
-        # prevent equal-None filter query
         email, username = args.get('email'), args.get('username')
         if not any((email, username)):
             raise BadRequest()
 
-        user_q = db.session.query(User)
-        if email is not None:
-            user_q = user_q.filter(User.email == email)
-        elif username is not None:
-            user_q = user_q.filter(User.username == username)
-        user = user_q.one_or_none()
-
-        # if user not found or user has no valid email
-        if user is None or user.email is None or user.email == '':
-            raise BadRequest('Запрос не выполнен. Или пользователь с такими  '
-                             'данными не найден, или у найденого пользователя нет email')
-
-        payload = {
-            'user_id': user.id
-        }
-        token = tokenizer.pack(payload)
-
-        text = f"Ссылка для сброса пароля: {current_app.config.get('APP_URL')}/auth/change-password?token={token}"
-        msg = Message('Сброс пароля', to=user.email, text=text)
-        try:
-            gmail.send(msg)
-        except Exception as e:  # TODO: handle smtplib errors
-            current_app.logger.exception('Unable to send reset password message to %s', user.email)
-
-        return jsonify({})
-
-
-class PasswordChangeApi(MethodView):
-    """API handler for setting new password
-
-    This method should NOT be mounted directly to route as it relies on external action authorization.
-    """
-    post_args = {
-        'password': fields.String(required=True),
-    }
-
-    def post(self):
-        args = parse_args(self.post_args)
-        user = db.session.query(User). \
-            filter_by(id=g.payload.get('user_id')). \
-            one_or_none()
-
-        # if user:
-        #     user.password_md5 = User.hash_password(args.get('password'))
-        #     db.session.commit()
+        if not moodle.request_password_reset(username=username, email=email):
+            raise BadRequest('Request failed: either there is no such user, '
+                             'or the user has no email')
 
         return jsonify({})

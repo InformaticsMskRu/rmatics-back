@@ -34,11 +34,9 @@ class BaseConfig:
     # instance
     SERVER_NAME = os.getenv('SERVER_NAME', None)
     PREFERRED_URL_SCHEME = os.getenv('PREFERRED_URL_SCHEME', 'http')
-    APP_URL = os.getenv('APP_URL', 'http://localhost')
 
     # secrets
-    SECRET_KEY = os.getenv('SECRET_KEY', 'ZlXRrZypKWulCQuaMTdhkppPJSQXMRIqoFVMkqvHD5jbbYNO')
-    ACTION_SECRET_KEY = os.getenv('ACTION_SECRET_KEY', 'pEdQsmKFzutMXp7TefrkbEddfgDOFqDgcFyUdofPJyEYqAfI')
+    SECRET_KEY = os.getenv('SECRET_KEY')  # required, see create_app
 
     # Auth
     JWT_TOKEN_EXP_ENV = os.getenv('JWT_TOKEN_EXP')
@@ -59,13 +57,12 @@ class BaseConfig:
     # services
     INTERNAL_RMATICS_URL = os.getenv('INTERNAL_RMATICS_URL')
 
-    # mailers
-    MAIL_FROM = os.getenv('MAIL_FROM', '')
-    GMAIL_USERNAME = os.getenv('GMAIL_USERNAME', '')
-    GMAIL_PASSWORD = os.getenv('GMAIL_PASSWORD', '')
-    SMTP_HOST = os.getenv('SMTP_HOST', 'smtp.gmail.com')
-    SMTP_PORT = int(os.getenv('SMTP_PORT', 465))
+    # moodle
     MOODLE_URL = os.getenv('MOODLE_TOKEN_URL', 'http://localhost:8080/login/token.php')
+    MOODLE_WS_URL = os.getenv('MOODLE_WS_URL',
+                              MOODLE_URL.replace('/login/token.php', '/webservice/rest/server.php'))
+    # Token of the rmatics_back Moodle service, for session refresh and password reset
+    MOODLE_SERVICE_TOKEN = os.getenv('MOODLE_SERVICE_TOKEN')
     # ejudge
     JUDGES_PATH = '/home/judges/'
 
@@ -77,6 +74,7 @@ class DevConfig(BaseConfig):
 class TestConfig(BaseConfig):
     DEBUG = True
     TESTING = True
+    SECRET_KEY = 'not-a-secret-only-for-the-test-suite'
 
 
 class ProdConfig(BaseConfig):

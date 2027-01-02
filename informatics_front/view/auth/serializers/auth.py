@@ -1,12 +1,4 @@
-from marshmallow import Schema, fields, post_dump
-
-
-class RoleAuthSerializer(Schema):
-    shortname = fields.String(dump_only=True)
-
-    @post_dump
-    def flat_roles(self, data, **kwargs):
-        return data['shortname']
+from marshmallow import Schema, fields
 
 
 class UserAuthSerializer(Schema):
