@@ -30,7 +30,7 @@ class LoginApi(MethodView):
 
         moodle_user = moodle.fetch_user(args['username'], args['password'])
         if moodle_user is None:
-            raise exc.Forbidden('Неправильный логин или пароль')
+            raise exc.Forbidden('Wrong username or password')
 
         current_app.logger.debug(f'user_id={moodle_user["id"]} has logged in')
 
@@ -97,7 +97,7 @@ class RefreshTokenApi(MethodView):
         moodle_user = refresh_token and moodle.fetch_user_by_id(refresh_token.user_id)
         if moodle_user is None:
             current_app.logger.warning(f'Someone has sent invalid refresh token')
-            raise exc.Forbidden('Токен для обновления сессии недействителен')
+            raise exc.Forbidden('Invalid refresh token')
 
         excludes = ('refresh_token',)
         serializer = UserAuthSerializer(exclude=excludes)
@@ -128,7 +128,7 @@ class PasswordResetApi(MethodView):
             raise BadRequest()
 
         if not moodle.request_password_reset(username=username, email=email):
-            raise BadRequest('Запрос не выполнен. Или пользователь с такими  '
-                             'данными не найден, или у найденого пользователя нет email')
+            raise BadRequest('Request failed: either there is no such user, '
+                             'or the user has no email')
 
         return jsonify({})

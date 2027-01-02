@@ -55,6 +55,6 @@ def _call(token: str, function: str, **params) -> Optional[dict]:
         if result.get('errorcode') == 'invaliduser':
             return None
         current_app.logger.error(f'Moodle web service error: {result.get("errorcode")} {result.get("message")}')
-        raise BadGateway('Не удалось получить данные пользователя из Moodle')
+        raise BadGateway('Could not get data from Moodle')
 
     return result
